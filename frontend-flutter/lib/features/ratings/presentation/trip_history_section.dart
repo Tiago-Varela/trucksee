@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:truck_see/core/theme/app_theme.dart';
+import 'package:truck_see/core/utils/formatters.dart';
+import 'package:truck_see/core/widgets/status_pill.dart';
 import 'package:truck_see/features/ratings/domain/rating_models.dart';
 import 'package:truck_see/features/ratings/presentation/rate_trip_dialog.dart';
 import 'package:truck_see/features/ratings/presentation/ratings_controller.dart';
@@ -34,30 +37,42 @@ class TripHistorySection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final historyAsync = ref.watch(tripHistoryControllerProvider);
-    final theme = Theme.of(context);
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Icon(Icons.history_rounded, color: theme.colorScheme.primary),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppTheme.plumSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.history_rounded,
+                    size: 18,
+                    color: AppTheme.magentaAccent,
+                  ),
+                ),
                 const SizedBox(width: 10),
-                Expanded(
+                const Expanded(
                   child: Text(
                     'Historial de Viajes',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textPrimary,
                     ),
                   ),
                 ),
                 IconButton(
                   onPressed: () =>
                       ref.read(tripHistoryControllerProvider.notifier).refresh(),
-                  icon: const Icon(Icons.refresh),
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
                   tooltip: 'Actualizar historial',
                 ),
               ],
@@ -70,16 +85,17 @@ class TripHistorySection extends ConsumerWidget {
               ),
               error: (err, _) => Text(
                 err.toString(),
-                style: TextStyle(color: Colors.red.shade700),
+                style: const TextStyle(color: AppTheme.dangerText),
               ),
               data: (items) {
                 if (items.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10),
                     child: Text(
                       'Todavía no tenés viajes completados.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 13,
                       ),
                     ),
                   );
@@ -117,83 +133,89 @@ class _HistoryItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final counterpartLabel = isCompanyView
-        ? 'Chofer: ${item.driverName} (${item.truckPlate})'
+        ? 'Transportista: ${item.driverName} (${item.truckPlate})'
         : 'Empresa: ${item.companyName}';
 
     return Container(
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade300),
+        color: AppTheme.inputFill,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Text(
                   item.loadTitle,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPrimary,
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
-                '${item.currency} ${item.agreedPrice.toStringAsFixed(2)}',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.primary,
+                AppFormatters.currency(item.currency, item.agreedPrice),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.plumDark,
+                  fontSize: 13.5,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          Text(counterpartLabel, style: theme.textTheme.bodySmall),
+          Text(
+            counterpartLabel,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppTheme.textPrimary,
+            ),
+          ),
           Text(
             '${item.originAddress} → ${item.destinationAddress}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppTheme.textSecondary,
             ),
           ),
           const SizedBox(height: 10),
           Wrap(
-            spacing: 10,
+            spacing: 8,
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (item.receivedScore != null)
-                Chip(
-                  avatar: Icon(
-                    Icons.star_rounded,
-                    size: 16,
-                    color: Colors.amber.shade700,
-                  ),
-                  label: Text('Recibiste: ${item.receivedScore}/5'),
-                  visualDensity: VisualDensity.compact,
+                StatusPill(
+                  label: 'Recibiste ${item.receivedScore}/5',
+                  foregroundColor: AppTheme.warningText,
+                  backgroundColor: AppTheme.warningSoft,
+                  icon: Icons.star_rounded,
                 ),
               if (item.myGivenScore != null)
-                Chip(
-                  avatar: Icon(
-                    Icons.check_circle_outline,
-                    size: 16,
-                    color: Colors.green.shade700,
-                  ),
-                  label: Text('Calificaste: ${item.myGivenScore}/5'),
-                  visualDensity: VisualDensity.compact,
-                ),
+                StatusPill.success('Calificaste ${item.myGivenScore}/5'),
               if (item.canRate)
-                FilledButton.tonalIcon(
+                FilledButton.icon(
                   onPressed: onRate,
-                  icon: Icon(
-                    Icons.star_rate_rounded,
-                    size: 18,
-                    color: Colors.amber.shade800,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 38),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
                   ),
+                  icon: const Icon(Icons.star_rate_rounded, size: 17),
                   label: const Text('Calificar viaje'),
                 ),
             ],
@@ -203,9 +225,10 @@ class _HistoryItemTile extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               '"${item.receivedComment}"',
-              style: theme.textTheme.bodySmall?.copyWith(
+              style: const TextStyle(
+                fontSize: 12,
                 fontStyle: FontStyle.italic,
-                color: theme.colorScheme.onSurfaceVariant,
+                color: AppTheme.textSecondary,
               ),
             ),
           ],

@@ -1,13 +1,18 @@
-import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:truck_see/core/location/routing_service.dart';
+import 'package:truck_see/core/models/logistics_types.dart';
+import 'package:truck_see/core/theme/app_theme.dart';
+import 'package:truck_see/core/utils/formatters.dart';
+import 'package:truck_see/core/widgets/brand_hero_header.dart';
+import 'package:truck_see/core/widgets/logistics_load_card.dart';
+import 'package:truck_see/core/widgets/state_views.dart';
+import 'package:truck_see/core/widgets/status_pill.dart';
 import 'package:truck_see/features/driver_home/data/driver_operations_repository.dart';
 import 'package:truck_see/features/driver_home/domain/driver_offer_models.dart';
 import 'package:truck_see/features/driver_home/presentation/driver_operations_controller.dart';
-import 'package:truck_see/features/tracking/presentation/tracking_controllers.dart';
 
 class DriverOffersScreen extends ConsumerStatefulWidget {
   const DriverOffersScreen({super.key});
@@ -17,22 +22,29 @@ class DriverOffersScreen extends ConsumerStatefulWidget {
 }
 
 class _DriverOffersScreenState extends ConsumerState<DriverOffersScreen> {
-  String? _acceptingLoadId;
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+  bool _onlyDirected = false;
+  CargoType? _cargoFilter;
+  bool _togglingStatus = false;
 
-  Future<void> _acceptOffer(DriverOffer offer) async {
-    setState(() => _acceptingLoadId = offer.loadId);
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _goOnline() async {
+    setState(() => _togglingStatus = true);
     try {
-      final trip = await ref
-          .read(driverOffersControllerProvider.notifier)
-          .acceptLoad(offer.loadId);
-      ref.invalidate(driverActiveTripControllerProvider);
+      await ref
+          .read(driverProfileControllerProvider.notifier)
+          .setAvailability(true);
+      await ref.read(driverOffersControllerProvider.notifier).refresh();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('¡Viaje aceptado! ${trip.loadTitle} (${trip.truckPlate})'),
-          ),
+          const SnackBar(content: Text('Ahora estás EN LÍNEA y visible')),
         );
-        context.go('/driver/trip');
       }
     } on DriverApiException catch (e) {
       if (mounted) {
@@ -41,102 +53,279 @@ class _DriverOffersScreenState extends ConsumerState<DriverOffersScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _acceptingLoadId = null);
+      if (mounted) setState(() => _togglingStatus = false);
     }
+  }
+
+  List<DriverOffer> _applyFilters(List<DriverOffer> offers) {
+    final q = _searchQuery.trim().toLowerCase();
+    return offers.where((offer) {
+      if (_onlyDirected && !offer.isDirected) return false;
+      if (_cargoFilter != null && offer.requiredCargoType != _cargoFilter) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return offer.title.toLowerCase().contains(q) ||
+          offer.originAddress.toLowerCase().contains(q) ||
+          offer.destinationAddress.toLowerCase().contains(q);
+    }).toList();
   }
 
   @override
   Widget build(BuildContext context) {
     final offersAsync = ref.watch(driverOffersControllerProvider);
-    final theme = Theme.of(context);
+    final profileAsync = ref.watch(driverProfileControllerProvider);
+    final availability =
+        profileAsync.valueOrNull?.availabilityStatus ?? 'OFFLINE';
 
-    return offersAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, _) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(err.toString(), textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () =>
-                    ref.read(driverOffersControllerProvider.notifier).refresh(),
-                child: const Text('Reintentar'),
+    return Column(
+      children: [
+        BrandHeroHeader(
+          roleTag: 'PARA TRANSPORTISTAS',
+          title: 'Tu próxima carga,\na un viaje de distancia.',
+          trailing: InkWell(
+            onTap: () => context.go('/driver/map'),
+            borderRadius: BorderRadius.circular(20),
+            child: switch (availability) {
+              'AVAILABLE' => StatusPill.success('En línea', showDot: true),
+              'ON_TRIP' => StatusPill.warning('En viaje', showDot: true),
+              _ => StatusPill(
+                  label: 'Offline',
+                  foregroundColor: Colors.white,
+                  backgroundColor: Colors.white.withValues(alpha: 0.16),
+                  showDot: true,
+                ),
+            },
+          ),
+          bottom: TextField(
+            controller: _searchController,
+            onChanged: (value) => setState(() => _searchQuery = value),
+            style: const TextStyle(color: AppTheme.textPrimary, fontSize: 14),
+            decoration: InputDecoration(
+              hintText: '¿A dónde vas? Buscá origen, destino o carga...',
+              filled: true,
+              fillColor: AppTheme.surfaceWhite,
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                color: AppTheme.magentaAccent,
               ),
+              suffixIcon: _searchQuery.isNotEmpty
+                  ? IconButton(
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                    )
+                  : IconButton(
+                      onPressed: () => ref
+                          .read(driverOffersControllerProvider.notifier)
+                          .refresh(),
+                      icon: const Icon(
+                        Icons.refresh_rounded,
+                        color: AppTheme.magentaAccent,
+                      ),
+                      tooltip: 'Actualizar ofertas',
+                    ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(
+                  color: AppTheme.magentaBright,
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+        ),
+        // Filtros horizontales
+        SizedBox(
+          height: 52,
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            scrollDirection: Axis.horizontal,
+            children: [
+              FilterChip(
+                selected: !_onlyDirected && _cargoFilter == null,
+                onSelected: (_) => setState(() {
+                  _onlyDirected = false;
+                  _cargoFilter = null;
+                }),
+                label: const Text('Todas'),
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                selected: _onlyDirected,
+                onSelected: (v) => setState(() => _onlyDirected = v),
+                label: const Text('Oferta directa'),
+              ),
+              for (final type in CargoType.values) ...[
+                const SizedBox(width: 8),
+                FilterChip(
+                  selected: _cargoFilter == type,
+                  onSelected: (v) =>
+                      setState(() => _cargoFilter = v ? type : null),
+                  label: Text(type.label),
+                ),
+              ],
             ],
           ),
         ),
-      ),
-      data: (offers) {
-        if (offers.isEmpty) {
-          return RefreshIndicator(
-            onRefresh: () =>
-                ref.read(driverOffersControllerProvider.notifier).refresh(),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                const SizedBox(height: 60),
-                Icon(
-                  Icons.local_offer_outlined,
-                  size: 56,
-                  color: theme.colorScheme.primary,
+        if (availability == 'OFFLINE')
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppTheme.plumSoft,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppTheme.magentaAccent.withValues(alpha: 0.25),
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  'Sin ofertas disponibles ahora',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.sensors_off_rounded,
+                    color: AppTheme.magentaAccent,
+                    size: 20,
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Asegurate de estar EN LÍNEA, tener tu camión activo y haber actualizado tu ubicación GPS en la pestaña Mapa.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Estás fuera de línea. Activá tu disponibilidad para recibir cargas del Top N.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
                   ),
-                ),
-              ],
-            ),
-          );
-        }
-
-        return RefreshIndicator(
-          onRefresh: () =>
-              ref.read(driverOffersControllerProvider.notifier).refresh(),
-          child: ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: offers.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (context, index) => _DriverOfferCard(
-              offer: offers[index],
-              isAccepting: _acceptingLoadId == offers[index].loadId,
-              onAccept: () => _acceptOffer(offers[index]),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: _togglingStatus ? null : _goOnline,
+                    child: const Text('Activar'),
+                  ),
+                ],
+              ),
             ),
           ),
-        );
-      },
+        Expanded(
+          child: offersAsync.when(
+            loading: () => const LoadingSkeletonList(),
+            error: (err, _) => ErrorStateView(
+              message: err.toString(),
+              onRetry: () =>
+                  ref.read(driverOffersControllerProvider.notifier).refresh(),
+            ),
+            data: (allOffers) {
+              final filtered = _applyFilters(allOffers);
+              if (filtered.isEmpty) {
+                return RefreshIndicator(
+                  onRefresh: () => ref
+                      .read(driverOffersControllerProvider.notifier)
+                      .refresh(),
+                  child: ListView(
+                    children: [
+                      EmptyStateView(
+                        icon: Icons.local_shipping_outlined,
+                        title: allOffers.isEmpty
+                            ? 'Sin cargas disponibles ahora'
+                            : 'Sin resultados para este filtro',
+                        message: allOffers.isEmpty
+                            ? 'Verificá estar En Línea, tener tu unidad activa y tu GPS actualizado en la pestaña Mapa GPS.'
+                            : 'Probá limpiando los filtros o la búsqueda.',
+                        actionLabel:
+                            allOffers.isEmpty ? 'Ir a Mapa GPS' : 'Limpiar filtros',
+                        onAction: () {
+                          if (allOffers.isEmpty) {
+                            context.go('/driver/map');
+                          } else {
+                            _searchController.clear();
+                            setState(() {
+                              _searchQuery = '';
+                              _onlyDirected = false;
+                              _cargoFilter = null;
+                            });
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return RefreshIndicator(
+                onRefresh: () =>
+                    ref.read(driverOffersControllerProvider.notifier).refresh(),
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  itemCount: filtered.length + 1,
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Cargas para ti',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${filtered.length} disponibles',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+                    final offer = filtered[index - 1];
+                    return _DriverOfferListCard(
+                      offer: offer,
+                      onTap: () => context.push(
+                        '/driver/home/offer/${offer.loadId}',
+                        extra: offer,
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _DriverOfferCard extends ConsumerWidget {
-  const _DriverOfferCard({
+class _DriverOfferListCard extends ConsumerWidget {
+  const _DriverOfferListCard({
     required this.offer,
-    required this.isAccepting,
-    required this.onAccept,
+    required this.onTap,
   });
 
   final DriverOffer offer;
-  final bool isAccepting;
-  final VoidCallback onAccept;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final origin = LatLng(
       offer.originLocation.latitude,
       offer.originLocation.longitude,
@@ -145,167 +334,37 @@ class _DriverOfferCard extends ConsumerWidget {
       offer.destinationLocation.latitude,
       offer.destinationLocation.longitude,
     );
-    final routeAsync = ref.watch(
-      routePreviewProvider(RouteEndpoints(origin, dest)),
-    );
+    final routeInfo = ref
+        .watch(routePreviewProvider(RouteEndpoints(origin, dest)))
+        .valueOrNull;
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 150,
-            child: FlutterMap(
-              options: MapOptions(
-                initialCenter: LatLng(
-                  (origin.latitude + dest.latitude) / 2,
-                  (origin.longitude + dest.longitude) / 2,
-                ),
-                initialZoom: 5.8,
-                interactionOptions: const InteractionOptions(
-                  flags: InteractiveFlag.none,
-                ),
-              ),
-              children: [
-                TileLayer(
-                  urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.trucksee.app',
-                ),
-                PolylineLayer(
-                  polylines: [
-                    Polyline(
-                      points: routeAsync.valueOrNull?.points ?? [origin, dest],
-                      strokeWidth: 3.5,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ],
-                ),
-                MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: origin,
-                      width: 30,
-                      height: 30,
-                      child: Icon(
-                        Icons.trip_origin,
-                        color: Colors.green.shade700,
-                        size: 24,
-                      ),
-                    ),
-                    Marker(
-                      point: dest,
-                      width: 30,
-                      height: 30,
-                      child: Icon(
-                        Icons.location_on,
-                        color: Colors.red.shade700,
-                        size: 28,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+    final distanceParts = <String>[
+      if (offer.distanceToPickupKm != null)
+        'A ${offer.distanceToPickupKm!.toStringAsFixed(1)} km',
+      if (routeInfo != null)
+        '${routeInfo.formattedDistance} · ${routeInfo.formattedDuration}',
+    ];
+
+    return LogisticsLoadCard(
+      badge: offer.isDirected
+          ? StatusPill.plum('OFERTA DIRECTA', icon: Icons.bolt_rounded)
+          : StatusPill(
+              label: 'TOP N CERCANO',
+              foregroundColor: AppTheme.infoText,
+              backgroundColor: AppTheme.infoSoft,
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: offer.isDirected
-                            ? Colors.orange.shade800
-                            : theme.colorScheme.primary,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        offer.isDirected ? 'OFERTA DIRECTA' : 'TOP N CERCANO',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '${offer.currency} ${offer.offeredPrice.toStringAsFixed(2)}',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  offer.title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text('Retiro: ${offer.originAddress}'),
-                Text('Destino: ${offer.destinationAddress}'),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    if (offer.distanceToPickupKm != null)
-                      Chip(
-                        avatar: const Icon(Icons.near_me_outlined, size: 15),
-                        label: Text(
-                          'A ${offer.distanceToPickupKm!.toStringAsFixed(1)} km del retiro',
-                        ),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    if (routeAsync.valueOrNull != null)
-                      Chip(
-                        avatar: const Icon(Icons.route, size: 15),
-                        label: Text(
-                          'Viaje: ${routeAsync.valueOrNull!.formattedDistance} (${routeAsync.valueOrNull!.formattedDuration})',
-                        ),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    Chip(
-                      label: Text('${offer.weightKg.toStringAsFixed(0)} kg'),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: isAccepting ? null : onAccept,
-                    icon: isAccepting
-                        ? const SizedBox(
-                            height: 18,
-                            width: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.check_circle_outline),
-                    label: const Text('Aceptar Viaje'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+      formattedPrice: AppFormatters.currency(offer.currency, offer.offeredPrice),
+      priceCaption: 'Tarifa total',
+      title: offer.title,
+      originAddress: offer.originAddress,
+      pickupLabel:
+          AppFormatters.pickupWindow(offer.pickupWindowStart, offer.pickupWindowEnd),
+      destinationAddress: offer.destinationAddress,
+      cargoIcon: offer.requiredCargoType.icon,
+      cargoLabel: offer.requiredCargoType.label,
+      weightLabel: AppFormatters.weight(offer.weightKg),
+      distanceLabel: distanceParts.isNotEmpty ? distanceParts.join(' · ') : null,
+      onTap: onTap,
     );
   }
 }

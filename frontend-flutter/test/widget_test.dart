@@ -197,9 +197,10 @@ void main() {
     expect(find.text('Iniciar sesión'), findsOneWidget);
   });
 
-  testWidgets('Panel Empresa muestra cargas, Top N y Mapa en Vivo',
+  testWidgets(
+      'Flujo Empresa: Publicaciones, Detalle con Matching, En vivo y Cuenta/Calificación',
       (tester) async {
-    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.physicalSize = const Size(430, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -214,9 +215,9 @@ void main() {
         id: 'comp-1',
         businessName: 'Logística ACME S.A.',
         taxId: '30-12345678-9',
-        verified: false,
-        ratingAvg: 0,
-        ratingCount: 0,
+        verified: true,
+        ratingAvg: 4.8,
+        ratingCount: 12,
       ),
     );
 
@@ -308,18 +309,34 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('TruckSee — Panel Empresa'), findsOneWidget);
+    expect(find.text('+ Publicar nueva carga'), findsOneWidget);
+    expect(find.text('Cargas activas'), findsOneWidget);
     expect(find.text('Pallets refrigerados a Rosario'), findsOneWidget);
 
-    await tester.tap(find.text('Mapa'));
+    // Abrir detalle de publicación + matching
+    await tester.tap(find.text('Pallets refrigerados a Rosario'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Aceptado'), findsOneWidget);
+    expect(find.text('Detalle de publicación'), findsOneWidget);
+    expect(find.text('Transportistas recomendados'), findsOneWidget);
+    expect(find.text('Laura Estrella'), findsOneWidget);
+    expect(find.text('Match 86%'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Ir a En vivo
+    await tester.tap(find.text('En vivo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Seguimiento en vivo'), findsOneWidget);
     expect(find.textContaining('AE123BC'), findsOneWidget);
 
-    await tester.tap(find.text('Perfil'));
+    // Ir a Cuenta y abrir calificación
+    await tester.tap(find.text('Cuenta'));
     await tester.pumpAndSettle();
 
+    expect(find.text('Mi cuenta'), findsOneWidget);
     expect(find.text('Historial de Viajes'), findsOneWidget);
     expect(find.text('Calificar viaje'), findsOneWidget);
 
@@ -330,8 +347,16 @@ void main() {
     expect(find.text('5 / 5 — Excelente'), findsOneWidget);
   });
 
-  testWidgets('Panel Camionero muestra Mapa, Ofertas, Viaje Activo y Flota',
+  testWidgets(
+      'Flujo Transportista: Cargas, Detalle de carga, Viaje en curso, Mapa GPS y Cuenta',
       (tester) async {
+    tester.view.physicalSize = const Size(430, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
     const driverProfile = DriverProfile(
       id: 'drv-1',
       firstName: 'Juan',
@@ -408,18 +433,39 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('TruckSee — Panel Camionero'), findsOneWidget);
+    expect(find.text('Cargas para ti'), findsOneWidget);
+    expect(find.text('Pallets refrigerados a Rosario'), findsOneWidget);
+
+    // Abrir detalle de carga del transportista
+    await tester.tap(find.text('Pallets refrigerados a Rosario'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Detalle de carga'), findsOneWidget);
+    expect(find.text('Itinerario'), findsOneWidget);
+    expect(find.textContaining('Aceptar viaje por'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Ir a Mi viaje
+    await tester.tap(find.text('Mi viaje'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Viaje en curso'), findsOneWidget);
+    expect(find.text('Salir a retirar'), findsOneWidget);
+
+    // Ir a Mapa GPS
+    await tester.tap(find.text('Mapa GPS'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mapa y disponibilidad GPS'), findsOneWidget);
     expect(find.text('En Línea (AVAILABLE)'), findsOneWidget);
 
-    await tester.tap(find.text('Viaje'));
+    // Ir a Cuenta
+    await tester.tap(find.text('Cuenta'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Salir a retirar'), findsOneWidget);
-    expect(find.text('Aceptado'), findsOneWidget);
-
-    await tester.tap(find.text('Perfil'));
-    await tester.pumpAndSettle();
-
+    expect(find.text('Mi cuenta'), findsOneWidget);
     expect(find.text('Mi Flota de Camiones'), findsOneWidget);
     expect(find.text('AE123BC'), findsOneWidget);
   });

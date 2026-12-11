@@ -3,9 +3,14 @@ import 'dart:async';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:truck_see/core/location/routing_service.dart';
+import 'package:truck_see/core/theme/app_theme.dart';
+import 'package:truck_see/core/utils/formatters.dart';
+import 'package:truck_see/core/widgets/state_views.dart';
+import 'package:truck_see/core/widgets/status_pill.dart';
 import 'package:truck_see/features/ratings/presentation/rate_trip_dialog.dart';
 import 'package:truck_see/features/ratings/presentation/ratings_controller.dart';
 import 'package:truck_see/features/tracking/data/trip_tracking_repository.dart';
@@ -22,6 +27,15 @@ class DriverActiveTripScreen extends ConsumerStatefulWidget {
 
 class _DriverActiveTripScreenState
     extends ConsumerState<DriverActiveTripScreen> {
+  static const _milestones = <TripStatus>[
+    TripStatus.accepted,
+    TripStatus.enRouteToPickup,
+    TripStatus.atPickup,
+    TripStatus.inTransit,
+    TripStatus.atDropoff,
+    TripStatus.completed,
+  ];
+
   Timer? _telemetryTimer;
   LatLng? _currentSimulatedPoint;
   bool _autoTelemetryEnabled = false;
@@ -150,7 +164,7 @@ class _DriverActiveTripScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Telemetría enviada (${pointToSend.latitude.toStringAsFixed(4)}, ${pointToSend.longitude.toStringAsFixed(4)})',
+              'GPS enviado (${pointToSend.latitude.toStringAsFixed(4)}, ${pointToSend.longitude.toStringAsFixed(4)})',
             ),
           ),
         );
@@ -169,60 +183,36 @@ class _DriverActiveTripScreenState
   @override
   Widget build(BuildContext context) {
     final activeTripAsync = ref.watch(driverActiveTripControllerProvider);
-    final theme = Theme.of(context);
 
     return activeTripAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, _) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(err.toString(), textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () =>
-                    ref.read(driverActiveTripControllerProvider.notifier).refresh(),
-                child: const Text('Reintentar'),
-              ),
-            ],
-          ),
-        ),
+      loading: () => const SafeArea(child: LoadingSkeletonList(itemCount: 2)),
+      error: (err, _) => ErrorStateView(
+        message: err.toString(),
+        onRetry: () =>
+            ref.read(driverActiveTripControllerProvider.notifier).refresh(),
       ),
       data: (trip) {
         _syncTelemetryTimer(trip);
 
         if (trip == null) {
-          return RefreshIndicator(
-            onRefresh: () =>
-                ref.read(driverActiveTripControllerProvider.notifier).refresh(),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                const SizedBox(height: 60),
-                Icon(
-                  Icons.local_shipping_outlined,
-                  size: 56,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'No tenés un viaje activo',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
+          return SafeArea(
+            child: RefreshIndicator(
+              onRefresh: () => ref
+                  .read(driverActiveTripControllerProvider.notifier)
+                  .refresh(),
+              child: ListView(
+                children: [
+                  const SizedBox(height: 40),
+                  EmptyStateView(
+                    icon: Icons.local_shipping_outlined,
+                    title: 'No tenés un viaje en curso',
+                    message:
+                        'Explorá las cargas disponibles y reservá un flete para activar el seguimiento GPS y control de etapas.',
+                    actionLabel: 'Ver cargas disponibles',
+                    onAction: () => context.go('/driver/home'),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Aceptá una carga desde la pestaña Ofertas para iniciar tu recorrido con seguimiento GPS en tiempo real.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         }
@@ -243,230 +233,371 @@ class _DriverActiveTripScreenState
                   )
                 : origin);
 
-        // Antes de iniciar viaje con carga, trazamos ruta hacia el retiro; luego hacia destino
         final routeStart = trip.status.isHeadingToPickup ? truckPos : origin;
         final routeEnd = trip.status.isHeadingToPickup ? origin : destination;
 
-        final routeAsync = ref.watch(
-          routePreviewProvider(RouteEndpoints(routeStart, routeEnd)),
-        );
-        final trailAsync = ref.watch(tripLocationsProvider(trip.id));
-        final trailPoints = (trailAsync.valueOrNull ?? const [])
+        final routeInfo = ref
+            .watch(routePreviewProvider(RouteEndpoints(routeStart, routeEnd)))
+            .valueOrNull;
+        final trailPoints = (ref.watch(tripLocationsProvider(trip.id)).valueOrNull ??
+                const [])
             .map((p) => LatLng(p.location.latitude, p.location.longitude))
             .toList();
 
         final nextActionLabel = trip.status.nextActionLabel;
 
-        return Column(
-          children: [
-            Expanded(
-              child: Stack(
-                children: [
-                  FlutterMap(
-                    options: MapOptions(
-                      initialCenter: truckPos,
-                      initialZoom: 8.0,
-                      onTap: (_, tapped) {
-                        setState(() => _currentSimulatedPoint = tapped);
-                      },
+        return SafeArea(
+          child: Column(
+            children: [
+              // Encabezado limpio estilo referencia "Viaje en curso"
+              Container(
+                color: AppTheme.surfaceWhite,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Viaje en curso',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            '${trip.originAddress} → ${trip.destinationAddress}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    children: [
-                      TileLayer(
-                        urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.trucksee.app',
+                    const SizedBox(width: 8),
+                    StatusPill.success(trip.status.label, showDot: true),
+                  ],
+                ),
+              ),
+              const Divider(),
+              // Mapa interactivo superior
+              Expanded(
+                flex: 5,
+                child: Stack(
+                  children: [
+                    FlutterMap(
+                      options: MapOptions(
+                        initialCenter: truckPos,
+                        initialZoom: 8.0,
+                        onTap: (_, tapped) =>
+                            setState(() => _currentSimulatedPoint = tapped),
                       ),
-                      PolylineLayer(
-                        polylines: [
-                          Polyline(
-                            points: routeAsync.valueOrNull?.points ??
-                                [routeStart, routeEnd],
-                            strokeWidth: 4.0,
-                            color: theme.colorScheme.primary,
-                          ),
-                          if (trailPoints.length >= 2)
-                            Polyline(
-                              points: trailPoints,
-                              strokeWidth: 4.5,
-                              color: Colors.orange.shade700,
-                            ),
-                        ],
-                      ),
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: origin,
-                            width: 34,
-                            height: 34,
-                            child: Icon(
-                              Icons.trip_origin,
-                              color: Colors.green.shade700,
-                              size: 28,
-                            ),
-                          ),
-                          Marker(
-                            point: destination,
-                            width: 34,
-                            height: 34,
-                            child: Icon(
-                              Icons.location_on,
-                              color: Colors.red.shade700,
-                              size: 32,
-                            ),
-                          ),
-                          Marker(
-                            point: truckPos,
-                            width: 42,
-                            height: 42,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: Colors.orange.shade800,
-                                shape: BoxShape.circle,
-                                border:
-                                    Border.all(color: Colors.white, width: 3),
-                              ),
-                              child: const Icon(
-                                Icons.local_shipping,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  Positioned(
-                    top: 12,
-                    left: 12,
-                    right: 12,
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
+                      children: [
+                        TileLayer(
+                          urlTemplate:
+                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'com.trucksee.app',
                         ),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color:
-                                    trip.status.color.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                trip.status.label,
-                                style: TextStyle(
-                                  color: trip.status.color,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                              ),
+                        PolylineLayer(
+                          polylines: [
+                            Polyline(
+                              points:
+                                  routeInfo?.points ?? [routeStart, routeEnd],
+                              strokeWidth: 4.5,
+                              color: AppTheme.magentaAccent,
                             ),
-                            const Spacer(),
-                            if (routeAsync.valueOrNull != null)
-                              Text(
-                                '${routeAsync.valueOrNull!.formattedDistance} • ${routeAsync.valueOrNull!.formattedDuration}',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            if (trailPoints.length >= 2)
+                              Polyline(
+                                points: trailPoints,
+                                strokeWidth: 4.5,
+                                color: Colors.orange.shade700,
                               ),
                           ],
                         ),
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: origin,
+                              width: 34,
+                              height: 34,
+                              child: const Icon(
+                                Icons.trip_origin,
+                                color: AppTheme.plumDark,
+                                size: 26,
+                              ),
+                            ),
+                            Marker(
+                              point: destination,
+                              width: 34,
+                              height: 34,
+                              child: const Icon(
+                                Icons.location_on_rounded,
+                                color: AppTheme.magentaAccent,
+                                size: 30,
+                              ),
+                            ),
+                            Marker(
+                              point: truckPos,
+                              width: 44,
+                              height: 44,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: AppTheme.plumDark,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 3,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.local_shipping_rounded,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    Positioned(
+                      right: 12,
+                      bottom: 12,
+                      child: FloatingActionButton.small(
+                        heroTag: 'send_trip_gps',
+                        backgroundColor: AppTheme.surfaceWhite,
+                        foregroundColor: AppTheme.magentaAccent,
+                        onPressed: _busy
+                            ? null
+                            : () => _sendDeviceOrSimulatedGps(
+                                  trip,
+                                  overridePoint: _currentSimulatedPoint,
+                                ),
+                        tooltip: 'Enviar posición GPS',
+                        child: const Icon(Icons.my_location_rounded),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            Card(
-              margin: const EdgeInsets.all(12),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      trip.loadTitle,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+              // Panel inferior de progreso, hitos y acción principal
+              Expanded(
+                flex: 6,
+                child: Container(
+                  decoration: const BoxDecoration(
+                    color: AppTheme.surfaceWhite,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(22),
+                    ),
+                    border: Border(top: BorderSide(color: AppTheme.borderSubtle)),
+                  ),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  trip.status.isHeadingToPickup
+                                      ? 'RUMBO AL RETIRO'
+                                      : 'RUMBO A DESTINO',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.7,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  routeInfo != null
+                                      ? '${routeInfo.formattedDuration} · ${routeInfo.formattedDistance}'
+                                      : trip.loadTitle,
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          StatusPill.plum(
+                            AppFormatters.currency(
+                              trip.currency,
+                              trip.agreedPrice,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${trip.companyName} • ${trip.truckPlate} • ${trip.currency} ${trip.agreedPrice.toStringAsFixed(2)}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: (trip.status.stepIndex + 1) / 6.0,
+                          minHeight: 7,
+                          backgroundColor: AppTheme.plumSoft,
+                          color: AppTheme.magentaAccent,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      trip.status.isHeadingToPickup
-                          ? 'Próximo punto (Retiro): ${trip.originAddress}'
-                          : 'Destino final: ${trip.destinationAddress}',
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 10),
-                    LinearProgressIndicator(
-                      value: (trip.status.stepIndex + 1) / 6.0,
-                      minHeight: 6,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
+                      const SizedBox(height: 12),
+                      Text(
+                        '${trip.loadTitle} · ${trip.companyName} (${trip.truckPlate})',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.textSecondary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      // Hitos verticales
+                      for (var i = 0; i < _milestones.length; i++)
+                        _MilestoneRow(
+                          label: _milestones[i].label,
+                          isDone: i < trip.status.stepIndex,
+                          isCurrent: i == trip.status.stepIndex,
+                        ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
                             onPressed: _busy
                                 ? null
                                 : () => _sendDeviceOrSimulatedGps(
                                       trip,
                                       overridePoint: _currentSimulatedPoint,
                                     ),
-                            icon: const Icon(Icons.my_location, size: 18),
+                            icon: const Icon(Icons.my_location_rounded, size: 16),
                             label: const Text('Enviar GPS'),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilterChip(
-                          selected: _autoTelemetryEnabled,
-                          onSelected: (val) =>
-                              setState(() => _autoTelemetryEnabled = val),
-                          label: const Text('Auto GPS (12s)'),
+                          FilterChip(
+                            selected: _autoTelemetryEnabled,
+                            onSelected: (val) =>
+                                setState(() => _autoTelemetryEnabled = val),
+                            label: const Text('Auto GPS (12s)'),
+                          ),
+                        ],
+                      ),
+                      if (nextActionLabel != null) ...[
+                        const SizedBox(height: 14),
+                        FilledButton.icon(
+                          onPressed: _busy ? null : () => _advanceStage(trip),
+                          icon: _busy
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.arrow_forward_rounded),
+                          iconAlignment: IconAlignment.end,
+                          label: Text(nextActionLabel),
                         ),
                       ],
-                    ),
-                    if (nextActionLabel != null) ...[
                       const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: _busy ? null : () => _advanceStage(trip),
-                        icon: _busy
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.plumTint,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(
+                              Icons.support_agent_rounded,
+                              size: 18,
+                              color: AppTheme.magentaAccent,
+                            ),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '¿Necesitás ayuda en ruta? Soporte 24/7 disponible.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.plumDark,
+                                  fontWeight: FontWeight.w600,
                                 ),
-                              )
-                            : const Icon(Icons.arrow_forward_rounded),
-                        label: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(nextActionLabel),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
+    );
+  }
+}
+
+class _MilestoneRow extends StatelessWidget {
+  const _MilestoneRow({
+    required this.label,
+    required this.isDone,
+    required this.isCurrent,
+  });
+
+  final String label;
+  final bool isDone;
+  final bool isCurrent;
+
+  @override
+  Widget build(BuildContext context) {
+    final iconColor = isDone
+        ? AppTheme.plumDark
+        : isCurrent
+            ? AppTheme.magentaAccent
+            : AppTheme.borderSubtle;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Icon(
+            isDone
+                ? Icons.check_circle_rounded
+                : isCurrent
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_unchecked_rounded,
+            size: 18,
+            color: iconColor,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                color: isDone || isCurrent
+                    ? AppTheme.textPrimary
+                    : AppTheme.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

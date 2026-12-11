@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:truck_see/core/models/logistics_types.dart';
+import 'package:truck_see/core/theme/app_theme.dart';
+import 'package:truck_see/core/widgets/status_pill.dart';
 import 'package:truck_see/features/trucks/data/truck_repository.dart';
 import 'package:truck_see/features/trucks/domain/truck_models.dart';
 import 'package:truck_see/features/trucks/presentation/trucks_controller.dart';
@@ -144,14 +146,10 @@ class _TruckListTile extends StatelessWidget {
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: truck.active
-            ? theme.colorScheme.primary.withValues(alpha: 0.06)
-            : Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(10),
+        color: truck.active ? AppTheme.plumTint : AppTheme.inputFill,
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: truck.active
-              ? theme.colorScheme.primary
-              : Colors.grey.shade300,
+          color: truck.active ? AppTheme.magentaAccent : AppTheme.borderSubtle,
         ),
       ),
       child: Row(
@@ -177,25 +175,7 @@ class _TruckListTile extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    if (truck.active)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.green.shade700,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Text(
-                          'ACTIVO',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
+                    if (truck.active) StatusPill.success('ACTIVO'),
                   ],
                 ),
                 const SizedBox(height: 4),

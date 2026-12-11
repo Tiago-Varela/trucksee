@@ -5,6 +5,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:truck_see/core/location/routing_service.dart';
 import 'package:truck_see/core/models/logistics_types.dart';
+import 'package:truck_see/core/theme/app_theme.dart';
+import 'package:truck_see/core/utils/formatters.dart';
+import 'package:truck_see/core/widgets/status_pill.dart';
 import 'package:truck_see/features/company_loads/data/load_repository.dart';
 import 'package:truck_see/features/company_loads/domain/load_models.dart';
 import 'package:truck_see/features/company_loads/presentation/company_loads_controller.dart';
@@ -32,8 +35,8 @@ class _PublishLoadScreenState extends ConsumerState<PublishLoadScreen> {
   String _currency = 'ARS';
   _MapSelectionTarget _selectionTarget = _MapSelectionTarget.origin;
 
-  LatLng _originPoint = const LatLng(-34.6037, -58.3816); // CABA
-  LatLng _destinationPoint = const LatLng(-32.9587, -60.6393); // Rosario
+  LatLng _originPoint = const LatLng(-34.6037, -58.3816);
+  LatLng _destinationPoint = const LatLng(-32.9587, -60.6393);
 
   late DateTime _pickupStart;
   late DateTime _pickupEnd;
@@ -95,14 +98,6 @@ class _PublishLoadScreenState extends ConsumerState<PublishLoadScreen> {
         _pickupEnd = combined;
       }
     });
-  }
-
-  String _formatDateTime(DateTime dt) {
-    final day = dt.day.toString().padLeft(2, '0');
-    final month = dt.month.toString().padLeft(2, '0');
-    final hour = dt.hour.toString().padLeft(2, '0');
-    final min = dt.minute.toString().padLeft(2, '0');
-    return '$day/$month/${dt.year} $hour:$min';
   }
 
   Future<void> _submit() async {
@@ -172,193 +167,50 @@ class _PublishLoadScreenState extends ConsumerState<PublishLoadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final routeAsync = ref.watch(
       routePreviewProvider(RouteEndpoints(_originPoint, _destinationPoint)),
     );
     final routePoints =
         routeAsync.valueOrNull?.points ?? [_originPoint, _destinationPoint];
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SafeArea(
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            color: AppTheme.surfaceWhite,
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Seleccioná Origen y Destino en el Mapa (OSM)',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            SegmentedButton<_MapSelectionTarget>(
-                              segments: const [
-                                ButtonSegment(
-                                  value: _MapSelectionTarget.origin,
-                                  icon: Icon(Icons.trip_origin),
-                                  label: Text('Marcar Origen'),
-                                ),
-                                ButtonSegment(
-                                  value: _MapSelectionTarget.destination,
-                                  icon: Icon(Icons.location_on),
-                                  label: Text('Marcar Destino'),
-                                ),
-                              ],
-                              selected: {_selectionTarget},
-                              onSelectionChanged: (sel) =>
-                                  setState(() => _selectionTarget = sel.first),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(
-                        height: 250,
-                        child: FlutterMap(
-                          options: MapOptions(
-                            initialCenter: _originPoint,
-                            initialZoom: 6.0,
-                            onTap: (_, point) {
-                              setState(() {
-                                if (_selectionTarget ==
-                                    _MapSelectionTarget.origin) {
-                                  _originPoint = point;
-                                } else {
-                                  _destinationPoint = point;
-                                }
-                              });
-                            },
-                          ),
-                          children: [
-                            TileLayer(
-                              urlTemplate:
-                                  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                              userAgentPackageName: 'com.trucksee.app',
-                            ),
-                            PolylineLayer(
-                              polylines: [
-                                Polyline(
-                                  points: routePoints,
-                                  strokeWidth: 4.0,
-                                  color: theme.colorScheme.primary,
-                                ),
-                              ],
-                            ),
-                            MarkerLayer(
-                              markers: [
-                                Marker(
-                                  point: _originPoint,
-                                  width: 40,
-                                  height: 40,
-                                  child: Icon(
-                                    Icons.trip_origin,
-                                    color: Colors.green.shade700,
-                                    size: 32,
-                                  ),
-                                ),
-                                Marker(
-                                  point: _destinationPoint,
-                                  width: 40,
-                                  height: 40,
-                                  child: Icon(
-                                    Icons.location_on,
-                                    color: Colors.red.shade700,
-                                    size: 36,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            routeAsync.when(
-                              loading: () => const Row(
-                                children: [
-                                  SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                                  SizedBox(width: 8),
-                                  Text('Calculando ruta vial (OSRM)...'),
-                                ],
-                              ),
-                              error: (_, _) => const SizedBox.shrink(),
-                              data: (info) => Wrap(
-                                spacing: 10,
-                                runSpacing: 6,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  Chip(
-                                    avatar: const Icon(Icons.route, size: 16),
-                                    label: Text(info.formattedDistance),
-                                    visualDensity: VisualDensity.compact,
-                                  ),
-                                  Chip(
-                                    avatar: const Icon(
-                                      Icons.timer_outlined,
-                                      size: 16,
-                                    ),
-                                    label: Text('ETA: ${info.formattedDuration}'),
-                                    visualDensity: VisualDensity.compact,
-                                  ),
-                                  Text(
-                                    info.isRoadRoute
-                                        ? 'Ruta vial real (OSRM)'
-                                        : 'Estimación directa',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 16,
-                              runSpacing: 6,
-                              children: [
-                                Text(
-                                  'Origen: ${_originPoint.latitude.toStringAsFixed(4)}, ${_originPoint.longitude.toStringAsFixed(4)}',
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                                Text(
-                                  'Destino: ${_destinationPoint.latitude.toStringAsFixed(4)}, ${_destinationPoint.longitude.toStringAsFixed(4)}',
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                Text(
+                  'Publicar nueva carga',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
+                SizedBox(height: 2),
+                Text(
+                  'Completá los datos para publicar tu flete y encontrar transportistas.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: Form(
+                    key: _formKey,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -366,197 +218,424 @@ class _PublishLoadScreenState extends ConsumerState<PublishLoadScreen> {
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.red.shade50,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.red.shade200),
+                              color: AppTheme.dangerSoft,
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
                               _error!,
-                              style: TextStyle(color: Colors.red.shade800),
+                              style: const TextStyle(
+                                color: AppTheme.dangerText,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 14),
                         ],
-                        TextFormField(
-                          controller: _titleController,
-                          decoration: const InputDecoration(
-                            labelText: 'Título de la carga',
-                          ),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Ingresá un título'
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _descriptionController,
-                          maxLines: 2,
-                          decoration: const InputDecoration(
-                            labelText: 'Descripción / instrucciones (opcional)',
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        DropdownButtonFormField<CargoType>(
-                          initialValue: _cargoType,
-                          decoration: const InputDecoration(
-                            labelText: 'Tipo de camión / carga requerido',
-                          ),
-                          items: [
-                            for (final type in CargoType.values)
-                              DropdownMenuItem(
-                                value: type,
-                                child: Text(type.label),
-                              ),
-                          ],
-                          onChanged: (value) {
-                            if (value != null) {
-                              setState(() => _cargoType = value);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextFormField(
-                                controller: _weightController,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                  decimal: true,
+                        // Sección 1: Mapa OSM + OSRM
+                        Card(
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  14,
+                                  16,
+                                  10,
                                 ),
-                                decoration: const InputDecoration(
-                                  labelText: 'Peso (kg)',
-                                ),
-                                validator: (v) {
-                                  final parsed =
-                                      double.tryParse(v?.trim() ?? '');
-                                  if (parsed == null || parsed <= 0) {
-                                    return 'Peso > 0';
-                                  }
-                                  return null;
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: TextFormField(
-                                controller: _volumeController,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                  decimal: true,
-                                ),
-                                decoration: const InputDecoration(
-                                  labelText: 'Volumen m³ (opcional)',
-                                ),
-                                validator: (v) {
-                                  if (v == null || v.trim().isEmpty) {
-                                    return null;
-                                  }
-                                  final parsed = double.tryParse(v.trim());
-                                  if (parsed == null || parsed <= 0) {
-                                    return 'Volumen > 0';
-                                  }
-                                  return null;
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _originAddressController,
-                          decoration: const InputDecoration(
-                            labelText: 'Dirección de origen',
-                            prefixIcon: Icon(Icons.trip_origin),
-                          ),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Ingresá la dirección de origen'
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _destinationAddressController,
-                          decoration: const InputDecoration(
-                            labelText: 'Dirección de destino',
-                            prefixIcon: Icon(Icons.location_on_outlined),
-                          ),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Ingresá la dirección de destino'
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () => _pickDateTime(isStart: true),
-                                icon: const Icon(Icons.schedule),
-                                label: Text(
-                                  'Inicio: ${_formatDateTime(_pickupStart)}',
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Mapa de ruta (OpenStreetMap)',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    SegmentedButton<_MapSelectionTarget>(
+                                      segments: const [
+                                        ButtonSegment(
+                                          value: _MapSelectionTarget.origin,
+                                          icon: Icon(Icons.trip_origin),
+                                          label: Text('Marcar Origen'),
+                                        ),
+                                        ButtonSegment(
+                                          value:
+                                              _MapSelectionTarget.destination,
+                                          icon: Icon(Icons.location_on_rounded),
+                                          label: Text('Marcar Destino'),
+                                        ),
+                                      ],
+                                      selected: {_selectionTarget},
+                                      onSelectionChanged: (sel) => setState(
+                                        () => _selectionTarget = sel.first,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () => _pickDateTime(isStart: false),
-                                icon: const Icon(Icons.schedule),
-                                label: Text(
-                                  'Fin: ${_formatDateTime(_pickupEnd)}',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: TextFormField(
-                                controller: _priceController,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                  decimal: true,
-                                ),
-                                decoration: const InputDecoration(
-                                  labelText: 'Tarifa ofrecida',
-                                  prefixIcon: Icon(Icons.attach_money),
-                                ),
-                                validator: (v) {
-                                  final parsed =
-                                      double.tryParse(v?.trim() ?? '');
-                                  if (parsed == null || parsed <= 0) {
-                                    return 'Tarifa > 0';
-                                  }
-                                  return null;
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                initialValue: _currency,
-                                decoration: const InputDecoration(
-                                  labelText: 'Moneda',
-                                ),
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: 'ARS',
-                                    child: Text('ARS'),
+                              SizedBox(
+                                height: 220,
+                                child: FlutterMap(
+                                  options: MapOptions(
+                                    initialCenter: _originPoint,
+                                    initialZoom: 6.0,
+                                    onTap: (_, point) {
+                                      setState(() {
+                                        if (_selectionTarget ==
+                                            _MapSelectionTarget.origin) {
+                                          _originPoint = point;
+                                        } else {
+                                          _destinationPoint = point;
+                                        }
+                                      });
+                                    },
                                   ),
-                                  DropdownMenuItem(
-                                    value: 'USD',
-                                    child: Text('USD'),
-                                  ),
-                                ],
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setState(() => _currency = val);
-                                  }
-                                },
+                                  children: [
+                                    TileLayer(
+                                      urlTemplate:
+                                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                      userAgentPackageName: 'com.trucksee.app',
+                                    ),
+                                    PolylineLayer(
+                                      polylines: [
+                                        Polyline(
+                                          points: routePoints,
+                                          strokeWidth: 4.0,
+                                          color: AppTheme.magentaAccent,
+                                        ),
+                                      ],
+                                    ),
+                                    MarkerLayer(
+                                      markers: [
+                                        Marker(
+                                          point: _originPoint,
+                                          width: 36,
+                                          height: 36,
+                                          child: const Icon(
+                                            Icons.trip_origin,
+                                            color: AppTheme.plumDark,
+                                            size: 28,
+                                          ),
+                                        ),
+                                        Marker(
+                                          point: _destinationPoint,
+                                          width: 36,
+                                          height: 36,
+                                          child: const Icon(
+                                            Icons.location_on_rounded,
+                                            color: AppTheme.magentaAccent,
+                                            size: 32,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
+                              Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: routeAsync.when(
+                                  loading: () => const Row(
+                                    children: [
+                                      SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text('Calculando ruta vial (OSRM)...'),
+                                    ],
+                                  ),
+                                  error: (_, _) => const SizedBox.shrink(),
+                                  data: (info) => Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      StatusPill.plum(
+                                        info.formattedDistance,
+                                        icon: Icons.route_rounded,
+                                      ),
+                                      StatusPill.plum(
+                                        'ETA ${info.formattedDuration}',
+                                        icon: Icons.timer_outlined,
+                                      ),
+                                      Text(
+                                        info.isRoadRoute
+                                            ? 'Ruta real OSRM'
+                                            : 'Estimación directa',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppTheme.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        // Sección 2: Origen y destino
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Text(
+                                  'Origen y destino',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                TextFormField(
+                                  controller: _originAddressController,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Dirección de origen',
+                                    prefixIcon: Icon(Icons.trip_origin),
+                                  ),
+                                  validator: (v) =>
+                                      (v == null || v.trim().isEmpty)
+                                          ? 'Ingresá la dirección de origen'
+                                          : null,
+                                ),
+                                const SizedBox(height: 12),
+                                TextFormField(
+                                  controller: _destinationAddressController,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Dirección de destino',
+                                    prefixIcon: Icon(Icons.location_on_outlined),
+                                  ),
+                                  validator: (v) =>
+                                      (v == null || v.trim().isEmpty)
+                                          ? 'Ingresá la dirección de destino'
+                                          : null,
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: () =>
+                                            _pickDateTime(isStart: true),
+                                        icon: const Icon(
+                                          Icons.schedule_rounded,
+                                          size: 16,
+                                        ),
+                                        label: Text(
+                                          'Inicio: ${AppFormatters.shortDateTime(_pickupStart)}',
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: () =>
+                                            _pickDateTime(isStart: false),
+                                        icon: const Icon(
+                                          Icons.schedule_rounded,
+                                          size: 16,
+                                        ),
+                                        label: Text(
+                                          'Fin: ${AppFormatters.shortDateTime(_pickupEnd)}',
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        // Sección 3: Detalles de la carga
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Text(
+                                  'Detalles de la carga',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                TextFormField(
+                                  controller: _titleController,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Título de la carga',
+                                  ),
+                                  validator: (v) =>
+                                      (v == null || v.trim().isEmpty)
+                                          ? 'Ingresá un título'
+                                          : null,
+                                ),
+                                const SizedBox(height: 12),
+                                DropdownButtonFormField<CargoType>(
+                                  initialValue: _cargoType,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Tipo de unidad requerida',
+                                  ),
+                                  items: [
+                                    for (final type in CargoType.values)
+                                      DropdownMenuItem(
+                                        value: type,
+                                        child: Text(type.label),
+                                      ),
+                                  ],
+                                  onChanged: (value) {
+                                    if (value != null) {
+                                      setState(() => _cargoType = value);
+                                    }
+                                  },
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextFormField(
+                                        controller: _weightController,
+                                        keyboardType: const TextInputType
+                                            .numberWithOptions(decimal: true),
+                                        decoration: const InputDecoration(
+                                          labelText: 'Peso (kg)',
+                                        ),
+                                        validator: (v) {
+                                          final parsed = double.tryParse(
+                                            v?.trim() ?? '',
+                                          );
+                                          if (parsed == null || parsed <= 0) {
+                                            return 'Peso > 0';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: TextFormField(
+                                        controller: _volumeController,
+                                        keyboardType: const TextInputType
+                                            .numberWithOptions(decimal: true),
+                                        decoration: const InputDecoration(
+                                          labelText: 'Volumen m³ (opc.)',
+                                        ),
+                                        validator: (v) {
+                                          if (v == null || v.trim().isEmpty) {
+                                            return null;
+                                          }
+                                          final parsed =
+                                              double.tryParse(v.trim());
+                                          if (parsed == null || parsed <= 0) {
+                                            return 'Volumen > 0';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                TextFormField(
+                                  controller: _descriptionController,
+                                  maxLines: 2,
+                                  decoration: const InputDecoration(
+                                    labelText:
+                                        'Instrucciones o mercadería (opcional)',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        // Sección 4: Tarifa y moneda
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Text(
+                                  'Tarifa y pago',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      flex: 2,
+                                      child: TextFormField(
+                                        controller: _priceController,
+                                        keyboardType: const TextInputType
+                                            .numberWithOptions(decimal: true),
+                                        decoration: const InputDecoration(
+                                          labelText: 'Tarifa ofrecida',
+                                          prefixIcon: Icon(Icons.attach_money),
+                                        ),
+                                        validator: (v) {
+                                          final parsed = double.tryParse(
+                                            v?.trim() ?? '',
+                                          );
+                                          if (parsed == null || parsed <= 0) {
+                                            return 'Tarifa > 0';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: DropdownButtonFormField<String>(
+                                        initialValue: _currency,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Moneda',
+                                        ),
+                                        items: const [
+                                          DropdownMenuItem(
+                                            value: 'ARS',
+                                            child: Text('ARS'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'USD',
+                                            child: Text('USD'),
+                                          ),
+                                        ],
+                                        onChanged: (val) {
+                                          if (val != null) {
+                                            setState(() => _currency = val);
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 20),
                         FilledButton.icon(
@@ -570,20 +649,18 @@ class _PublishLoadScreenState extends ConsumerState<PublishLoadScreen> {
                                     color: Colors.white,
                                   ),
                                 )
-                              : const Icon(Icons.publish),
-                          label: const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: Text('Publicar Carga'),
-                          ),
+                              : const Icon(Icons.arrow_forward_rounded),
+                          iconAlignment: IconAlignment.end,
+                          label: const Text('Publicar carga'),
                         ),
                       ],
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

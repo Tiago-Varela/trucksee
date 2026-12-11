@@ -3,6 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:truck_see/core/theme/app_theme.dart';
+import 'package:truck_see/core/widgets/brand_hero_header.dart';
+import 'package:truck_see/core/widgets/state_views.dart';
+import 'package:truck_see/core/widgets/status_pill.dart';
 import 'package:truck_see/features/driver_home/data/driver_operations_repository.dart';
 import 'package:truck_see/features/driver_home/presentation/driver_operations_controller.dart';
 
@@ -118,26 +122,13 @@ class _DriverMapScreenState extends ConsumerState<DriverMapScreen> {
   @override
   Widget build(BuildContext context) {
     final profileAsync = ref.watch(driverProfileControllerProvider);
-    final theme = Theme.of(context);
 
     return profileAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, _) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(err.toString(), textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () =>
-                    ref.read(driverProfileControllerProvider.notifier).refresh(),
-                child: const Text('Reintentar'),
-              ),
-            ],
-          ),
-        ),
+      loading: () => const SafeArea(child: LoadingSkeletonList(itemCount: 2)),
+      error: (err, _) => ErrorStateView(
+        message: err.toString(),
+        onRetry: () =>
+            ref.read(driverProfileControllerProvider.notifier).refresh(),
       ),
       data: (profile) {
         if (!_initializedFromProfile && profile.currentLocation != null) {
@@ -153,32 +144,31 @@ class _DriverMapScreenState extends ConsumerState<DriverMapScreen> {
 
         return Column(
           children: [
+            BrandHeroHeader(
+              showBrandBar: false,
+              title: 'Mapa y disponibilidad GPS',
+              subtitle:
+                  'Mantené tu posición actualizada para aparecer primero en el ranking.',
+              trailing: isOnTrip
+                  ? StatusPill.warning('En viaje', showDot: true)
+                  : isAvailable
+                      ? StatusPill.success('En línea', showDot: true)
+                      : StatusPill(
+                          label: 'Fuera de línea',
+                          foregroundColor: Colors.white,
+                          backgroundColor: Colors.white.withValues(alpha: 0.16),
+                        ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Card(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
+                  padding: const EdgeInsets.all(14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(
                         children: [
-                          Icon(
-                            isOnTrip
-                                ? Icons.local_shipping
-                                : isAvailable
-                                    ? Icons.radio_button_checked
-                                    : Icons.radio_button_off,
-                            color: isOnTrip
-                                ? Colors.indigo
-                                : isAvailable
-                                    ? Colors.green.shade700
-                                    : Colors.grey,
-                          ),
-                          const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -189,14 +179,17 @@ class _DriverMapScreenState extends ConsumerState<DriverMapScreen> {
                                       : isAvailable
                                           ? 'En Línea (AVAILABLE)'
                                           : 'Fuera de Línea (OFFLINE)',
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.bold,
+                                  style: const TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.textPrimary,
                                   ),
                                 ),
-                                Text(
-                                  'Tocá el mapa para mover tu pin o usá GPS real',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                const Text(
+                                  'Tocá cualquier punto del mapa para mover tu pin',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.textSecondary,
                                   ),
                                 ),
                               ],
@@ -204,6 +197,7 @@ class _DriverMapScreenState extends ConsumerState<DriverMapScreen> {
                           ),
                           Switch(
                             value: isAvailable,
+                            activeTrackColor: AppTheme.magentaAccent,
                             onChanged:
                                 (_busy || isOnTrip) ? null : _toggleAvailability,
                           ),
@@ -214,16 +208,16 @@ class _DriverMapScreenState extends ConsumerState<DriverMapScreen> {
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          FilledButton.tonalIcon(
+                          OutlinedButton.icon(
                             onPressed: _busy ? null : _useDeviceGps,
-                            icon: const Icon(Icons.my_location, size: 18),
+                            icon: const Icon(Icons.my_location_rounded, size: 17),
                             label: const Text('GPS real'),
                           ),
                           FilledButton.icon(
                             onPressed: _busy
                                 ? null
                                 : () => _sendLocation(_selectedPosition),
-                            icon: const Icon(Icons.pin_drop, size: 18),
+                            icon: const Icon(Icons.pin_drop_rounded, size: 17),
                             label: const Text('Actualizar posición GPS'),
                           ),
                         ],
@@ -237,7 +231,7 @@ class _DriverMapScreenState extends ConsumerState<DriverMapScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                   child: FlutterMap(
                     mapController: _mapController,
                     options: MapOptions(
@@ -260,13 +254,13 @@ class _DriverMapScreenState extends ConsumerState<DriverMapScreen> {
                             height: 44,
                             child: Container(
                               decoration: BoxDecoration(
-                                color: theme.colorScheme.primary,
+                                color: AppTheme.plumDark,
                                 shape: BoxShape.circle,
                                 border:
                                     Border.all(color: Colors.white, width: 3),
                               ),
                               child: const Icon(
-                                Icons.local_shipping,
+                                Icons.local_shipping_rounded,
                                 color: Colors.white,
                                 size: 22,
                               ),

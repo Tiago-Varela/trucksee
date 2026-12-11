@@ -11,7 +11,9 @@ import 'package:truck_see/features/company_loads/presentation/company_loads_scre
 import 'package:truck_see/features/company_loads/presentation/company_shell_screen.dart';
 import 'package:truck_see/features/company_loads/presentation/load_detail_matching_screen.dart';
 import 'package:truck_see/features/company_loads/presentation/publish_load_screen.dart';
+import 'package:truck_see/features/driver_home/domain/driver_offer_models.dart';
 import 'package:truck_see/features/driver_home/presentation/driver_map_screen.dart';
+import 'package:truck_see/features/driver_home/presentation/driver_offer_detail_screen.dart';
 import 'package:truck_see/features/driver_home/presentation/driver_offers_screen.dart';
 import 'package:truck_see/features/driver_home/presentation/driver_shell_screen.dart';
 import 'package:truck_see/features/tracking/presentation/company_live_map_screen.dart';
@@ -127,7 +129,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
 
-      // Shell de Camionero (DRIVER)
+      // Shell de Transportista (DRIVER)
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             DriverShellScreen(navigationShell: navigationShell),
@@ -136,15 +138,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/driver/home',
-                builder: (context, state) => const DriverMapScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/driver/offers',
                 builder: (context, state) => const DriverOffersScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'offer/:loadId',
+                    builder: (context, state) {
+                      final offer = state.extra as DriverOffer;
+                      return DriverOfferDetailScreen(offer: offer);
+                    },
+                  ),
+                ],
               ),
             ],
           ),
@@ -153,6 +156,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/driver/trip',
                 builder: (context, state) => const DriverActiveTripScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/driver/map',
+                builder: (context, state) => const DriverMapScreen(),
               ),
             ],
           ),

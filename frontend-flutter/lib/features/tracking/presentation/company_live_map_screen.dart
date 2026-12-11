@@ -6,6 +6,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:truck_see/core/location/routing_service.dart';
 import 'package:truck_see/core/models/logistics_types.dart';
+import 'package:truck_see/core/theme/app_theme.dart';
+import 'package:truck_see/core/widgets/state_views.dart';
+import 'package:truck_see/core/widgets/status_pill.dart';
 import 'package:truck_see/features/tracking/data/stomp_tracking_service.dart';
 import 'package:truck_see/features/tracking/domain/trip_tracking_models.dart';
 import 'package:truck_see/features/tracking/presentation/tracking_controllers.dart';
@@ -89,60 +92,33 @@ class _CompanyLiveMapScreenState extends ConsumerState<CompanyLiveMapScreen> {
   @override
   Widget build(BuildContext context) {
     final activeTripsAsync = ref.watch(companyActiveTripsControllerProvider);
-    final theme = Theme.of(context);
 
     return activeTripsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, _) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(err.toString(), textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () => ref
-                    .read(companyActiveTripsControllerProvider.notifier)
-                    .refresh(),
-                child: const Text('Reintentar'),
-              ),
-            ],
-          ),
-        ),
+      loading: () => const SafeArea(child: LoadingSkeletonList(itemCount: 2)),
+      error: (err, _) => ErrorStateView(
+        message: err.toString(),
+        onRetry: () => ref
+            .read(companyActiveTripsControllerProvider.notifier)
+            .refresh(),
       ),
       data: (trips) {
         if (trips.isEmpty) {
-          return RefreshIndicator(
-            onRefresh: () => ref
-                .read(companyActiveTripsControllerProvider.notifier)
-                .refresh(),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                const SizedBox(height: 60),
-                Icon(
-                  Icons.map_outlined,
-                  size: 56,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Sin viajes activos en seguimiento',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
+          return SafeArea(
+            child: RefreshIndicator(
+              onRefresh: () => ref
+                  .read(companyActiveTripsControllerProvider.notifier)
+                  .refresh(),
+              child: ListView(
+                children: const [
+                  SizedBox(height: 40),
+                  EmptyStateView(
+                    icon: Icons.map_outlined,
+                    title: 'Sin viajes activos en seguimiento',
+                    message:
+                        'Cuando un transportista acepte una de tus cargas, podrás seguir su recorrido en tiempo real desde esta pantalla.',
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Cuando un camionero acepte una de tus cargas, podrás seguir su recorrido en tiempo real desde acá.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         }
@@ -172,181 +148,164 @@ class _CompanyLiveMapScreenState extends ConsumerState<CompanyLiveMapScreen> {
               )
             : origin;
 
-        final routeAsync = ref.watch(
-          routePreviewProvider(RouteEndpoints(origin, dest)),
-        );
-        final historicalTrailAsync =
-            ref.watch(tripLocationsProvider(selectedTrip.id));
+        final routeInfo = ref
+            .watch(routePreviewProvider(RouteEndpoints(origin, dest)))
+            .valueOrNull;
+        final historicalTrail =
+            ref.watch(tripLocationsProvider(selectedTrip.id)).valueOrNull ??
+                const [];
         final combinedTrail = <LatLng>[
-          ...(historicalTrailAsync.valueOrNull ?? const []).map(
+          ...historicalTrail.map(
             (p) => LatLng(p.location.latitude, p.location.longitude),
           ),
           ..._liveTrailAdditions,
         ];
 
         final modeLabel = switch (_connectionMode) {
-          TrackingConnectionMode.websocket => 'En vivo • WebSocket STOMP',
-          TrackingConnectionMode.polling => 'En vivo • Sync 10s',
+          TrackingConnectionMode.websocket => 'En vivo · STOMP',
+          TrackingConnectionMode.polling => 'En vivo · 10s',
           TrackingConnectionMode.connecting => 'Conectando...',
           TrackingConnectionMode.disconnected => 'Desconectado',
         };
 
-        return Column(
-          children: [
-            if (trips.length > 1)
-              SizedBox(
-                height: 52,
-                child: ListView.separated(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  scrollDirection: Axis.horizontal,
-                  itemCount: trips.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, idx) {
-                    final t = trips[idx];
-                    return ChoiceChip(
-                      selected: t.id == selectedTrip.id,
-                      label: Text('${t.truckPlate} • ${t.loadTitle}'),
-                      onSelected: (_) => setState(() => _subscribeToTrip(t)),
-                    );
-                  },
+        return SafeArea(
+          child: Column(
+            children: [
+              Container(
+                color: AppTheme.surfaceWhite,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Seguimiento en vivo',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            '${selectedTrip.originAddress} → ${selectedTrip.destinationAddress}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    StatusPill.success(modeLabel, showDot: true),
+                  ],
                 ),
               ),
-            Expanded(
-              child: Stack(
-                children: [
-                  FlutterMap(
-                    options: MapOptions(
-                      initialCenter: truckPos,
-                      initialZoom: 7.5,
+              const Divider(),
+              if (trips.length > 1)
+                SizedBox(
+                  height: 50,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
                     ),
-                    children: [
-                      TileLayer(
-                        urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.trucksee.app',
-                      ),
-                      PolylineLayer(
-                        polylines: [
+                    scrollDirection: Axis.horizontal,
+                    itemCount: trips.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, idx) {
+                      final t = trips[idx];
+                      return ChoiceChip(
+                        selected: t.id == selectedTrip.id,
+                        label: Text('${t.truckPlate} · ${t.loadTitle}'),
+                        onSelected: (_) => setState(() => _subscribeToTrip(t)),
+                      );
+                    },
+                  ),
+                ),
+              Expanded(
+                child: FlutterMap(
+                  options: MapOptions(
+                    initialCenter: truckPos,
+                    initialZoom: 7.5,
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.trucksee.app',
+                    ),
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: routeInfo?.points ?? [origin, dest],
+                          strokeWidth: 4.5,
+                          color: AppTheme.magentaAccent,
+                        ),
+                        if (combinedTrail.length >= 2)
                           Polyline(
-                            points:
-                                routeAsync.valueOrNull?.points ?? [origin, dest],
-                            strokeWidth: 4.0,
-                            color: theme.colorScheme.primary,
+                            points: combinedTrail,
+                            strokeWidth: 4.5,
+                            color: Colors.orange.shade700,
                           ),
-                          if (combinedTrail.length >= 2)
-                            Polyline(
-                              points: combinedTrail,
-                              strokeWidth: 4.5,
-                              color: Colors.orange.shade700,
-                            ),
-                        ],
-                      ),
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: origin,
-                            width: 34,
-                            height: 34,
-                            child: Icon(
-                              Icons.trip_origin,
-                              color: Colors.green.shade700,
-                              size: 28,
-                            ),
-                          ),
-                          Marker(
-                            point: dest,
-                            width: 34,
-                            height: 34,
-                            child: Icon(
-                              Icons.location_on,
-                              color: Colors.red.shade700,
-                              size: 32,
-                            ),
-                          ),
-                          Marker(
-                            point: truckPos,
-                            width: 44,
-                            height: 44,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: Colors.orange.shade800,
-                                shape: BoxShape.circle,
-                                border:
-                                    Border.all(color: Colors.white, width: 3),
-                              ),
-                              child: const Icon(
-                                Icons.local_shipping,
-                                color: Colors.white,
-                                size: 22,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  Positioned(
-                    top: 12,
-                    left: 12,
-                    right: 12,
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: effectiveStatus.color
-                                    .withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                effectiveStatus.label,
-                                style: TextStyle(
-                                  color: effectiveStatus.color,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                            const Spacer(),
-                            Icon(
-                              _connectionMode ==
-                                      TrackingConnectionMode.websocket
-                                  ? Icons.wifi_tethering
-                                  : Icons.sync,
-                              size: 16,
-                              color: Colors.green.shade700,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              modeLabel,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      ],
                     ),
-                  ),
-                ],
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: origin,
+                          width: 34,
+                          height: 34,
+                          child: const Icon(
+                            Icons.trip_origin,
+                            color: AppTheme.plumDark,
+                            size: 26,
+                          ),
+                        ),
+                        Marker(
+                          point: dest,
+                          width: 34,
+                          height: 34,
+                          child: const Icon(
+                            Icons.location_on_rounded,
+                            color: AppTheme.magentaAccent,
+                            size: 30,
+                          ),
+                        ),
+                        Marker(
+                          point: truckPos,
+                          width: 44,
+                          height: 44,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: AppTheme.plumDark,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 3),
+                            ),
+                            child: const Icon(
+                              Icons.local_shipping_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Card(
-              margin: const EdgeInsets.all(12),
-              child: Padding(
+              Container(
+                width: double.infinity,
                 padding: const EdgeInsets.all(16),
+                decoration: const BoxDecoration(
+                  color: AppTheme.surfaceWhite,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                  border: Border(top: BorderSide(color: AppTheme.borderSubtle)),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -355,11 +314,17 @@ class _CompanyLiveMapScreenState extends ConsumerState<CompanyLiveMapScreen> {
                         Expanded(
                           child: Text(
                             selectedTrip.loadTitle,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPrimary,
                             ),
                           ),
                         ),
+                        const SizedBox(width: 8),
+                        StatusPill.plum(effectiveStatus.label),
                         IconButton(
                           onPressed: () {
                             ref.invalidate(companyActiveTripsControllerProvider);
@@ -367,35 +332,56 @@ class _CompanyLiveMapScreenState extends ConsumerState<CompanyLiveMapScreen> {
                               tripLocationsProvider(selectedTrip.id),
                             );
                           },
-                          icon: const Icon(Icons.refresh),
+                          icon: const Icon(Icons.refresh_rounded, size: 20),
                           tooltip: 'Refrescar',
                         ),
                       ],
                     ),
                     Text(
-                      'Chofer: ${selectedTrip.driverName} • ${selectedTrip.truckBrand} ${selectedTrip.truckModel} (${selectedTrip.truckPlate})',
+                      'Transportista: ${selectedTrip.driverName} · ${selectedTrip.truckBrand} ${selectedTrip.truckModel} (${selectedTrip.truckPlate})',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.textSecondary,
+                      ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: (effectiveStatus.stepIndex + 1) / 6.0,
+                        minHeight: 6,
+                        backgroundColor: AppTheme.plumSoft,
+                        color: AppTheme.magentaAccent,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     Wrap(
                       spacing: 12,
                       runSpacing: 6,
                       children: [
-                        if (routeAsync.valueOrNull != null)
+                        if (routeInfo != null)
                           Text(
-                            'Ruta: ${routeAsync.valueOrNull!.formattedDistance} (${routeAsync.valueOrNull!.formattedDuration})',
-                            style: theme.textTheme.bodySmall,
+                            'Ruta: ${routeInfo.formattedDistance} (${routeInfo.formattedDuration})',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textPrimary,
+                            ),
                           ),
                         if (_liveSpeedKmh != null)
                           Text(
                             'Velocidad: ${_liveSpeedKmh!.toStringAsFixed(0)} km/h',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.w600,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.magentaAccent,
                             ),
                           ),
                         Text(
-                          'Puntos registrados: ${combinedTrail.length}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                          'Puntos GPS: ${combinedTrail.length}',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppTheme.textSecondary,
                           ),
                         ),
                       ],
@@ -403,8 +389,8 @@ class _CompanyLiveMapScreenState extends ConsumerState<CompanyLiveMapScreen> {
                   ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );

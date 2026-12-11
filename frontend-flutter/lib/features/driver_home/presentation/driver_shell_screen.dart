@@ -1,7 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:truck_see/core/widgets/account_screen_scaffold.dart';
+import 'package:truck_see/core/widgets/status_pill.dart';
+import 'package:truck_see/core/widgets/trucksee_nav_shell.dart';
 import 'package:truck_see/features/auth/presentation/auth_controller.dart';
+import 'package:truck_see/features/driver_home/presentation/driver_operations_controller.dart';
 import 'package:truck_see/features/ratings/presentation/trip_history_section.dart';
 import 'package:truck_see/features/trucks/presentation/driver_fleet_section.dart';
 
@@ -15,84 +19,30 @@ class DriverShellScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('TruckSee — Panel Camionero'),
-      ),
-      body: navigationShell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (index) => navigationShell.goBranch(
-          index,
-          initialLocation: index == navigationShell.currentIndex,
+    return TruckSeeNavShell(
+      navigationShell: navigationShell,
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.search_rounded),
+          selectedIcon: Icon(Icons.search_rounded),
+          label: 'Cargas',
         ),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore),
-            label: 'Mapa',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.local_offer_outlined),
-            selectedIcon: Icon(Icons.local_offer),
-            label: 'Ofertas',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.local_shipping_outlined),
-            selectedIcon: Icon(Icons.local_shipping),
-            label: 'Viaje',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Perfil',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class DriverTabPlaceholder extends StatelessWidget {
-  const DriverTabPlaceholder({
-    required this.icon,
-    required this.title,
-    required this.description,
-    super.key,
-  });
-
-  final IconData icon;
-  final String title;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 56, color: theme.colorScheme.primary),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              description,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
+        NavigationDestination(
+          icon: Icon(Icons.local_shipping_outlined),
+          selectedIcon: Icon(Icons.local_shipping_rounded),
+          label: 'Mi viaje',
         ),
-      ),
+        NavigationDestination(
+          icon: Icon(Icons.explore_outlined),
+          selectedIcon: Icon(Icons.explore_rounded),
+          label: 'Mapa GPS',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline_rounded),
+          selectedIcon: Icon(Icons.person_rounded),
+          label: 'Cuenta',
+        ),
+      ],
     );
   }
 }
@@ -103,63 +53,38 @@ class DriverProfileTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).valueOrNull;
-    final profile = user?.driverProfile;
+    final liveProfile = ref.watch(driverProfileControllerProvider).valueOrNull;
+    final profile = liveProfile ?? user?.driverProfile;
+    final status = profile?.availabilityStatus ?? 'OFFLINE';
 
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  profile?.fullName ?? user?.displayName ?? 'Camionero',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                ),
-                const SizedBox(height: 6),
-                Text('Rol: ${user?.role.displayLabel ?? 'Camionero'}'),
-                Text('Email: ${user?.email ?? '-'}'),
-                if (profile != null) ...[
-                  Text('Licencia: ${profile.licenseNumber}'),
-                  Text('Estado: ${profile.availabilityStatus}'),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.star_rounded,
-                        color: Colors.amber.shade700,
-                        size: 22,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '${profile.ratingAvg.toStringAsFixed(2)} '
-                        '(${profile.ratingCount} reseñas)',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
+    return AccountScreenScaffold(
+      displayName: profile?.fullName ?? user?.displayName ?? 'Transportista',
+      email: user?.email ?? '-',
+      roleLabel: 'Transportista',
+      ratingAvg: profile?.ratingAvg ?? 0,
+      ratingCount: profile?.ratingCount ?? 0,
+      statusBadge: switch (status) {
+        'AVAILABLE' => StatusPill.success('En línea', showDot: true),
+        'ON_TRIP' => StatusPill.warning('En viaje', showDot: true),
+        _ => StatusPill.plum('Fuera de línea'),
+      },
+      profileRows: [
+        AccountInfoRow(
+          icon: Icons.credit_card_outlined,
+          title: 'Licencia profesional',
+          subtitle: profile?.licenseNumber ?? '-',
         ),
-        const SizedBox(height: 16),
-        const DriverFleetSection(),
-        const SizedBox(height: 16),
-        const TripHistorySection(isCompanyView: false),
-        const SizedBox(height: 16),
-        OutlinedButton.icon(
-          onPressed: () => ref.read(authControllerProvider.notifier).logout(),
-          icon: const Icon(Icons.logout),
-          label: const Text('Cerrar sesión'),
+        AccountInfoRow(
+          icon: Icons.phone_outlined,
+          title: 'Teléfono de contacto',
+          subtitle: user?.phone ?? 'Sin teléfono registrado',
         ),
       ],
+      extraSections: const [
+        DriverFleetSection(),
+        TripHistorySection(isCompanyView: false),
+      ],
+      onLogout: () => ref.read(authControllerProvider.notifier).logout(),
     );
   }
 }

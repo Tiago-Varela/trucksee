@@ -4,6 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:truck_see/core/location/routing_service.dart';
+import 'package:truck_see/core/theme/app_theme.dart';
+import 'package:truck_see/core/utils/formatters.dart';
+import 'package:truck_see/core/widgets/fare_hero_card.dart';
+import 'package:truck_see/core/widgets/route_timeline.dart';
+import 'package:truck_see/core/widgets/shipment_specs_grid.dart';
+import 'package:truck_see/core/widgets/state_views.dart';
+import 'package:truck_see/core/widgets/status_pill.dart';
 import 'package:truck_see/features/company_loads/data/matching_repository.dart';
 import 'package:truck_see/features/company_loads/domain/load_models.dart';
 import 'package:truck_see/features/company_loads/domain/matching_models.dart';
@@ -66,7 +73,7 @@ class _LoadDetailMatchingScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Carga abierta al Top N cercano (${result.eligibleDriversCount} choferes elegibles)',
+              'Carga abierta al Top N cercano (${result.eligibleDriversCount} transportistas elegibles)',
             ),
           ),
         );
@@ -84,7 +91,6 @@ class _LoadDetailMatchingScreenState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final load = widget.load;
     final origin = LatLng(
       load.originLocation.latitude,
@@ -95,9 +101,9 @@ class _LoadDetailMatchingScreenState
       load.destinationLocation.longitude,
     );
 
-    final routeAsync = ref.watch(
-      routePreviewProvider(RouteEndpoints(origin, dest)),
-    );
+    final routeInfo = ref
+        .watch(routePreviewProvider(RouteEndpoints(origin, dest)))
+        .valueOrNull;
     final candidatesAsync = ref.watch(loadCandidatesProvider(load.id));
 
     final canOffer = load.status == LoadStatus.published ||
@@ -105,18 +111,48 @@ class _LoadDetailMatchingScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Detalle y Matching B2B'),
+        title: const Text('Detalle de publicación'),
+        actions: [
+          IconButton(
+            onPressed: () => ref.invalidate(loadCandidatesProvider(load.id)),
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Recalcular candidatos',
+          ),
+        ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
+          FareHeroCard(
+            caption: 'Tarifa ofrecida',
+            formattedPrice:
+                AppFormatters.currency(load.currency, load.offeredPrice),
+            subtitle: load.title,
+            badge: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                load.status.label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          // Itinerario + Mapa OSRM
           Card(
             clipBehavior: Clip.antiAlias,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SizedBox(
-                  height: 200,
+                  height: 170,
                   child: FlutterMap(
                     options: MapOptions(
                       initialCenter: LatLng(
@@ -134,10 +170,9 @@ class _LoadDetailMatchingScreenState
                       PolylineLayer(
                         polylines: [
                           Polyline(
-                            points:
-                                routeAsync.valueOrNull?.points ?? [origin, dest],
+                            points: routeInfo?.points ?? [origin, dest],
                             strokeWidth: 4.0,
-                            color: theme.colorScheme.primary,
+                            color: AppTheme.magentaAccent,
                           ),
                         ],
                       ),
@@ -145,22 +180,22 @@ class _LoadDetailMatchingScreenState
                         markers: [
                           Marker(
                             point: origin,
-                            width: 36,
-                            height: 36,
-                            child: Icon(
+                            width: 34,
+                            height: 34,
+                            child: const Icon(
                               Icons.trip_origin,
-                              color: Colors.green.shade700,
-                              size: 28,
+                              color: AppTheme.plumDark,
+                              size: 26,
                             ),
                           ),
                           Marker(
                             point: dest,
-                            width: 36,
-                            height: 36,
-                            child: Icon(
-                              Icons.location_on,
-                              color: Colors.red.shade700,
-                              size: 32,
+                            width: 34,
+                            height: 34,
+                            child: const Icon(
+                              Icons.location_on_rounded,
+                              color: AppTheme.magentaAccent,
+                              size: 30,
                             ),
                           ),
                         ],
@@ -173,35 +208,32 @@ class _LoadDetailMatchingScreenState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        load.title,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text('Origen: ${load.originAddress}'),
-                      Text('Destino: ${load.destinationAddress}'),
-                      const SizedBox(height: 10),
                       Wrap(
-                        spacing: 10,
+                        spacing: 8,
                         runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Chip(label: Text(load.requiredCargoType.label)),
-                          Chip(label: Text('${load.weightKg.toStringAsFixed(0)} kg')),
-                          Chip(
-                            label: Text(
-                              '${load.currency} ${load.offeredPrice.toStringAsFixed(2)}',
+                          const Text(
+                            'Itinerario',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPrimary,
                             ),
                           ),
-                          if (routeAsync.valueOrNull != null)
-                            Chip(
-                              avatar: const Icon(Icons.route, size: 16),
-                              label: Text(
-                                '${routeAsync.valueOrNull!.formattedDistance} • ${routeAsync.valueOrNull!.formattedDuration}',
-                              ),
+                          if (routeInfo != null)
+                            StatusPill.plum(
+                              '${routeInfo.formattedDistance} · ${routeInfo.formattedDuration}',
+                              icon: Icons.route_rounded,
                             ),
                         ],
+                      ),
+                      const SizedBox(height: 14),
+                      RouteTimeline(
+                        originTitle: load.originAddress,
+                        originSubtitle:
+                            'Retiro: ${AppFormatters.pickupWindow(load.pickupWindowStart, load.pickupWindowEnd)}',
+                        destinationTitle: load.destinationAddress,
                       ),
                     ],
                   ),
@@ -209,99 +241,140 @@ class _LoadDetailMatchingScreenState
               ],
             ),
           ),
+          const SizedBox(height: 14),
+          // Detalles del envío
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Detalles del envío',
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ShipmentSpecsGrid(
+                    items: [
+                      ShipmentSpecItem(
+                        icon: load.requiredCargoType.icon,
+                        label: 'Unidad requerida',
+                        value: load.requiredCargoType.label,
+                      ),
+                      ShipmentSpecItem(
+                        icon: Icons.scale_outlined,
+                        label: 'Peso',
+                        value: AppFormatters.weight(load.weightKg),
+                      ),
+                      ShipmentSpecItem(
+                        icon: Icons.view_in_ar_outlined,
+                        label: 'Volumen',
+                        value: load.volumeM3 != null
+                            ? '${load.volumeM3!.toStringAsFixed(1)} m³'
+                            : 'No especificado',
+                      ),
+                      ShipmentSpecItem(
+                        icon: Icons.schedule_rounded,
+                        label: 'Estado',
+                        value: load.status.label,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: 16),
           if (canOffer)
-            FilledButton.icon(
+            OutlinedButton.icon(
               onPressed: _sendingOffer ? null : _openToTopN,
-              icon: const Icon(Icons.campaign_rounded),
-              label: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('Abrir carga al Top N cercano (1° en aceptar gana)'),
-              ),
+              icon: const Icon(Icons.campaign_rounded, size: 19),
+              label: const Text('Abrir carga al Top N cercano (1° en aceptar)'),
             )
           else if (load.status == LoadStatus.assigned ||
               load.status == LoadStatus.inTransit)
             FilledButton.icon(
               onPressed: () => context.go('/company/map'),
-              icon: const Icon(Icons.gps_fixed_rounded),
-              label: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('Seguir camión en Mapa en Vivo'),
-              ),
+              icon: const Icon(Icons.arrow_forward_rounded),
+              iconAlignment: IconAlignment.end,
+              label: const Text('Seguir camión en Mapa en Vivo'),
             )
           else if (load.status == LoadStatus.delivered)
             _DeliveredRatingBanner(loadId: load.id),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Top N Camioneros Recomendados',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+          if (canOffer) ...[
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Transportistas recomendados',
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textPrimary,
+                    ),
                   ),
                 ),
-              ),
-              IconButton(
-                onPressed: () =>
-                    ref.invalidate(loadCandidatesProvider(load.id)),
-                icon: const Icon(Icons.refresh),
-                tooltip: 'Recalcular ranking',
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          candidatesAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-            error: (err, _) => Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  err.toString(),
-                  style: TextStyle(color: Colors.red.shade700),
+                candidatesAsync.maybeWhen(
+                  data: (res) => Text(
+                    '${res.totalCandidates} disponibles',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  orElse: () => const SizedBox.shrink(),
                 ),
-              ),
+              ],
             ),
-            data: (result) {
-              if (result.candidates.isEmpty) {
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Text(
-                      'No hay camioneros compatibles disponibles dentro de ${result.searchRadiusKm.toStringAsFixed(0)} km en este momento.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+            const SizedBox(height: 10),
+            candidatesAsync.when(
+              loading: () => const LoadingSkeletonList(itemCount: 2),
+              error: (err, _) => ErrorStateView(
+                message: err.toString(),
+                onRetry: () => ref.invalidate(loadCandidatesProvider(load.id)),
+              ),
+              data: (result) {
+                if (result.candidates.isEmpty) {
+                  return EmptyStateView(
+                    icon: Icons.person_search_rounded,
+                    title: 'Sin transportistas compatibles cerca',
+                    message:
+                        'No encontramos unidades disponibles dentro de ${result.searchRadiusKm.toStringAsFixed(0)} km en este momento.',
+                  );
+                }
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        'Ranking por cercanía + reputación Bayesiana · Radio ${result.searchRadiusKm.toStringAsFixed(0)} km',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textSecondary,
+                        ),
                       ),
                     ),
-                  ),
+                    for (var i = 0; i < result.candidates.length; i++)
+                      _CandidateDriverCard(
+                        rank: i + 1,
+                        candidate: result.candidates[i],
+                        canOffer: !_sendingOffer,
+                        onSendOffer: () =>
+                            _sendDirectedOffer(result.candidates[i]),
+                      ),
+                  ],
                 );
-              }
-
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Radio aplicado: ${result.searchRadiusKm.toStringAsFixed(0)} km • ${result.totalCandidates} candidatos compatibles',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  for (var i = 0; i < result.candidates.length; i++)
-                    _CandidateDriverCard(
-                      rank: i + 1,
-                      candidate: result.candidates[i],
-                      canOffer: canOffer && !_sendingOffer,
-                      onSendOffer: () =>
-                          _sendDirectedOffer(result.candidates[i]),
-                    ),
-                ],
-              );
-            },
-          ),
+              },
+            ),
+          ],
         ],
       ),
     );
@@ -323,100 +396,81 @@ class _CandidateDriverCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Card(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 CircleAvatar(
-                  radius: 16,
-                  backgroundColor: theme.colorScheme.primary,
+                  radius: 18,
+                  backgroundColor: AppTheme.plumDark,
                   foregroundColor: Colors.white,
-                  child: Text('#$rank', style: const TextStyle(fontSize: 12)),
+                  child: Text(
+                    '#$rank',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         candidate.driverName,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPrimary,
                         ),
                       ),
+                      const SizedBox(height: 2),
                       Text(
-                        '${candidate.truckBrand} ${candidate.truckModel} • ${candidate.plateNumber}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                        '${candidate.truckBrand} ${candidate.truckModel} · ${candidate.plateNumber}',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.textSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.green.shade700.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(
-                    'Match ${candidate.matchPercent}%',
-                    style: TextStyle(
-                      color: Colors.green.shade800,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
+                const SizedBox(width: 8),
+                StatusPill.success('Match ${candidate.matchPercent}%'),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Wrap(
-              spacing: 14,
+              spacing: 12,
               runSpacing: 6,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.star_rounded,
-                        size: 18, color: Colors.amber.shade700),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${candidate.bayesianRating.toStringAsFixed(2)} '
-                      '(${candidate.ratingCount} reseñas)',
-                    ),
-                  ],
+                StatusPill(
+                  label:
+                      '${candidate.bayesianRating.toStringAsFixed(2)} (${candidate.ratingCount})',
+                  foregroundColor: AppTheme.warningText,
+                  backgroundColor: AppTheme.warningSoft,
+                  icon: Icons.star_rounded,
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.near_me_outlined, size: 16),
-                    const SizedBox(width: 4),
-                    Text('${candidate.distanceKm.toStringAsFixed(1)} km del retiro'),
-                  ],
+                StatusPill.plum(
+                  'A ${candidate.distanceKm.toStringAsFixed(1)} km',
+                  icon: Icons.near_me_outlined,
                 ),
               ],
             ),
-            if (canOffer) ...[
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.tonalIcon(
-                  onPressed: onSendOffer,
-                  icon: const Icon(Icons.send_rounded, size: 16),
-                  label: const Text('Enviar oferta dirigida'),
-                ),
-              ),
-            ],
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: canOffer ? onSendOffer : null,
+              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+              iconAlignment: IconAlignment.end,
+              label: const Text('Seleccionar transportista'),
+            ),
           ],
         ),
       ),
@@ -456,25 +510,24 @@ class _DeliveredRatingBanner extends ConsumerWidget {
               }
             },
             icon: const Icon(Icons.star_rate_rounded),
-            label: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('Calificar viaje'),
-            ),
+            label: const Text('Calificar viaje'),
           );
         }
         return Card(
-          color: Colors.green.shade50,
+          color: AppTheme.successSoft,
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(
               children: [
-                Icon(Icons.check_circle, color: Colors.green.shade700),
+                const Icon(Icons.check_circle, color: AppTheme.successText),
                 const SizedBox(width: 10),
-                Text(
-                  'Ya calificaste a ${trip.driverName}: ${trip.myGivenScore ?? '-'}/5 ★',
-                  style: TextStyle(
-                    color: Colors.green.shade900,
-                    fontWeight: FontWeight.w600,
+                Expanded(
+                  child: Text(
+                    'Ya calificaste a ${trip.driverName}: ${trip.myGivenScore ?? '-'}/5 ★',
+                    style: const TextStyle(
+                      color: AppTheme.successText,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
