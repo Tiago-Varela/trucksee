@@ -1,0 +1,20 @@
+# Entorno local y secretos
+.env
+.env.local
+
+# Backend Java / Maven
+backend-java/target/
+backend-java/.mvn/timing.properties
+backend-java/.mvn/wrapper/maven-wrapper.jar
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# Sistema operativo y logs
+.DS_Store
+Thumbs.db
+*.log

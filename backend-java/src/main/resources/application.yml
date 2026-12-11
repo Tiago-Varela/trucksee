@@ -1,0 +1,53 @@
+spring:
+  application:
+    name: trucksee-backend
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+
+app:
+  cors:
+    allowed-origin-patterns:
+      - "http://localhost:*"
+      - "http://127.0.0.1:*"
+      - "http://10.0.2.2:*"
+  jwt:
+    secret: ${JWT_SECRET:VHJ1Y2tTZWVEZXZTZWNyZXRLZXlNdXN0QmVBdExlYXN0MjU2Qml0c0xvbmcxMjM0NTY=}
+    access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:1800000}
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+  matching:
+    initial-radius-km: 50
+    expanded-radius-km: 100
+    max-radius-km: 200
+    location-freshness-minutes: 15
+    distance-weight: 0.65
+    rating-weight: 0.35
+    bayesian-prior-mean: 4.0
+    bayesian-min-votes: 5
+    default-limit: 15
